@@ -12,7 +12,7 @@ export function renderMore(root, nav) {
     ['inbox', '📲', 'Новые операции', S.inbox.length ? `Ждут разбора: ${S.inbox.length}` : 'Уведомления и выписки банков'],
     ['cats', '🗂️', 'Категории', `${S.categories.length} категорий, лимиты, ключевые слова`],
     ['recurring', '🔁', 'Регулярные платежи', S.recurring.length ? `${S.recurring.length} шт.` : 'Аренда, интернет, кредит'],
-    ['rules', '🧠', 'Запомненные магазины', S.rules.length ? `${S.rules.length} правил` : 'Магазин → категория'],
+    ['rules', '🧠', 'Запомненные магазины', S.rules.length + S.storeRules.length ? `${S.rules.length + S.storeRules.length} правил` : 'Магазин → категория, как записывать чеки'],
     ['settings', '⚙️', 'Настройки', 'Валюта, ИИ, экспорт'],
   ];
   root.innerHTML = `
@@ -57,6 +57,7 @@ export function renderRules(root, nav) {
     <header class="page-head"><button class="icon-btn" data-back>‹</button><h1>Запомненные магазины</h1></header>
     <p class="muted pad-x small">Когда вы меняете категорию у операции из банка или у позиции чека, приложение запоминает: этот магазин → эта категория. Правила важнее ключевых слов.</p>
     <button class="btn ghost wide" data-act="add">＋ Добавить правило</button>
+    ${S.storeRules.length ? `<div class="sec-title pad-x">Как записывать чеки</div><div class="list">${S.storeRules.map((r) => `<div class="list-item"><span class="ic plain">${r.mode === 'single' ? '🧾' : '🧩'}</span><span class="grow"><b>«${esc(r.match)}»</b><small class="muted">${r.mode === 'single' ? `одной записью → ${esc(cat(r.category)?.name || '')}` : 'по категориям'}</small></span><button class="icon-btn" data-sdel="${r.id}">✕</button></div>`).join('')}</div><div class="sec-title pad-x">Магазин → категория</div>` : ''}
     <div class="list">${S.rules.length ? S.rules.map((r) => {
       const c = cat(r.category);
       return `<div class="list-item"><span class="ic" style="background:${c?.color || '#777'}">${c?.icon || '?'}</span><span class="grow"><b>«${esc(r.match)}»</b><small class="muted">→ ${esc(c?.name || 'удалена')}</small></span><button class="icon-btn" data-del="${r.id}">✕</button></div>`;
@@ -66,6 +67,7 @@ export function renderRules(root, nav) {
     if (!t) return;
     if (t.hasAttribute('data-back')) nav('more');
     else if (t.dataset.del) { S.rules = S.rules.filter((r) => r.id !== t.dataset.del); save(); rerender(); }
+    else if (t.dataset.sdel) { S.storeRules = S.storeRules.filter((r) => r.id !== t.dataset.sdel); save(); rerender(); }
     else if (t.dataset.act === 'add') {
       const m = await prompt2('Слово в названии магазина', '', { placeholder: 'например: small' });
       if (!m) return;
@@ -109,7 +111,11 @@ export function renderSettings(root, nav) {
       <button class="list-item" data-act="defacc"><span class="grow"><b>Счёт по умолчанию</b><small class="muted">${esc(acc(s.defaultAccount)?.name || '—')}</small></span><span class="chev">›</span></button>
     </div>
 
-    <div class="sec-title pad-x">ИИ: чеки и сложные уведомления</div>
+    <div class="sec-title pad-x">Чеки</div>
+    <div class="list">
+      <button class="list-item" data-act="engine"><span class="grow"><b>Распознавание чеков</b><small class="muted">${s.aiUrl && s.receiptEngine !== 'free' ? 'ИИ — точнее, ~1 цент за чек' : 'Бесплатно на телефоне'}</small></span><span class="chev">›</span></button>
+    </div>
+    <div class="sec-title pad-x">ИИ: чеки и сложные уведомления (по желанию)</div>
     <div class="card">
       <p class="small muted">Адрес вашего Cloudflare Worker (файл <b>ai-worker.js</b>, инструкция в README). Нужен для распознавания чеков по фото и «умного» разбора текста. Без него работает всё остальное.</p>
       <input class="input ai-url" placeholder="https://moneta-ai.ваше-имя.workers.dev" value="${esc(s.aiUrl)}">
@@ -162,6 +168,13 @@ export function renderSettings(root, nav) {
           };
         },
       });
+    } else if (act === 'engine') {
+      const v = await pick('Распознавание чеков', [
+        { value: 'free', label: 'Бесплатно на телефоне', icon: '📱', sub: 'Без интернета после первой загрузки. Хорошо читает ровные чёткие фото' },
+        { value: 'ai', label: 'ИИ (Claude)', icon: '✨', sub: s.aiUrl ? 'Точнее, понимает мятые чеки и сокращения. Платно, ~1 цент за чек' : 'Сначала укажите адрес ИИ-прокси ниже' },
+      ], s.aiUrl && s.receiptEngine !== 'free' ? 'ai' : 'free');
+      if (v === 'ai' && !s.aiUrl) toast('Сначала укажите адрес ИИ-прокси');
+      if (v) { s.receiptEngine = v; save(); rerender(); }
     } else if (act === 'aisave') {
       s.aiUrl = root.querySelector('.ai-url').value.trim(); save(); toast('Сохранено');
     } else if (act === 'aitest') {

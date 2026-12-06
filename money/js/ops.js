@@ -15,7 +15,7 @@ export function opRow(o, compact = false) {
       <b class="amt">${fmt(o.amount, cur)}</b></button>`;
   }
   const c = cat(o.category);
-  const sub = [compact ? dateLabel(o.date) : acc(o.account)?.name, o.items?.length ? `${o.items.length} поз.` : '', ...(o.tags || []).map((t) => `#${t}`)].filter(Boolean).join(' · ');
+  const sub = [compact ? dateLabel(o.date) : acc(o.account)?.name, o.items?.length ? `${o.items.length} поз.` : (o.memo ? o.memo.split('\n')[0].slice(0, 40) : ''), ...(o.tags || []).map((t) => `#${t}`)].filter(Boolean).join(' · ');
   return `<button class="op-row" data-op="${o.id}">
     <span class="ic" style="background:${c?.color || '#777'}">${c?.icon || '❔'}</span>
     <span class="grow"><b>${esc(o.note || c?.name || 'Без категории')}${SRC[o.source] ? ` <span class="src">${SRC[o.source]}</span>` : ''}</b><small class="muted">${esc(o.note ? `${c?.name || ''}${sub ? ' · ' : ''}${sub}` : sub)}</small></span>
@@ -42,7 +42,7 @@ export function renderOps(root) {
     if (st.type && o.type !== st.type) return false;
     if (S.settings.accountFilter !== 'all' && o.account !== S.settings.accountFilter && o.toAccount !== S.settings.accountFilter) return false;
     if (!q) return true;
-    const hay = [o.note, cat(o.category)?.name, acc(o.account)?.name, ...(o.tags || []), ...(o.items || []).map((i) => i.name), String(o.amount)].join(' ').toLowerCase();
+    const hay = [o.note, o.memo, cat(o.category)?.name, acc(o.account)?.name, ...(o.tags || []), ...(o.items || []).map((i) => i.name), String(o.amount)].join(' ').toLowerCase();
     return hay.includes(q);
   }).sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
 

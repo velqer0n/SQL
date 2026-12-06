@@ -1,5 +1,5 @@
 // Всё состояние приложения — в localStorage, на телефоне.
-import { defaultCategories, CURRENCIES } from './defaults.js';
+import { defaultCategories, CURRENCIES, DEFAULTS_VERSION } from './defaults.js';
 
 const KEY = 'moneta.v1';
 
@@ -14,9 +14,11 @@ function fresh() {
       period: 'month',
       accountFilter: 'all',
       aiUrl: '',
+      receiptEngine: 'free',
       defaultAccount: 'kaspi',
       rates: { KZT: 1, USD: 515, EUR: 545, RUB: 5.4, KGS: 5.9, UZS: 0.04, TRY: 15, CNY: 71, AED: 140, GBP: 650 },
       onboarded: false,
+      defaultsVersion: DEFAULTS_VERSION,
     },
     accounts: [
       { id: 'kaspi', name: 'Kaspi Gold', icon: '💳', color: '#e53935', currency: 'KZT', start: 0, excluded: false, kw: ['kaspi', 'каспи'] },
@@ -26,9 +28,23 @@ function fresh() {
     ops: [],
     inbox: [],
     rules: [],     // { id, match, category, type }
+    storeRules: [], // { id, match, mode: 'single'|'split', category }
     recurring: [], // { id, every, next, auto, op }
     tags: [],
   };
+}
+
+// Новые стартовые категории и слова приходят и к тем, кто уже пользуется приложением
+function upgradeDefaults(s) {
+  for (const d of defaultCategories()) {
+    const c = s.categories.find((x) => x.id === d.id);
+    if (!c) { s.categories.push(d); continue; }
+    c.kw = [...new Set([...(c.kw || []), ...d.kw])];
+    if (c.receiptSingle === undefined) c.receiptSingle = d.receiptSingle;
+  }
+  const beauty = s.categories.find((x) => x.id === 'beauty');
+  if (beauty) beauty.kw = beauty.kw.filter((k) => k !== 'шампунь' && k !== 'крем');
+  s.settings.defaultsVersion = DEFAULTS_VERSION;
 }
 
 function load() {
@@ -37,7 +53,8 @@ function load() {
     if (s && s.v) {
       const f = fresh();
       s.settings = { ...f.settings, ...s.settings, rates: { ...f.settings.rates, ...(s.settings || {}).rates } };
-      for (const k of ['accounts', 'categories', 'ops', 'inbox', 'rules', 'recurring', 'tags']) if (!Array.isArray(s[k])) s[k] = f[k];
+      for (const k of ['accounts', 'categories', 'ops', 'inbox', 'rules', 'storeRules', 'recurring', 'tags']) if (!Array.isArray(s[k])) s[k] = f[k];
+      if ((s.settings.defaultsVersion || 1) < DEFAULTS_VERSION) upgradeDefaults(s);
       return s;
     }
   } catch (e) { console.warn(e); }

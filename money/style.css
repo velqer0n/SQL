@@ -337,3 +337,7 @@ textarea.input { resize: vertical; }
   .sheet.full { left: 50%; transform: translate(-50%, 100%); width: 560px; }
   .sheet-wrap.open .sheet.full { transform: translate(-50%, 0); }
 }
+
+.twin { background: #20384a; border: 1px solid #2f5674; color: #cfe6ff; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; margin: 8px 0; }
+.fav-chips { justify-content: center; margin-top: 10px; }
+.memo-input { font-size: 14px; }

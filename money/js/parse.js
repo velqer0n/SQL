@@ -2,25 +2,32 @@
 import { S, cat, fallbackCat, today, iso, pad } from './store.js';
 
 // ---------- категория по тексту ----------
-export function categorize(text, type = 'exp') {
+// only — ограничить выбор этими категориями (и их подкатегориями), fallback — что вернуть, если не нашли
+export function categorize(text, type = 'exp', { only, fallback, byPosition = false } = {}) {
   const t = ` ${(text || '').toLowerCase().replace(/ё/g, 'е')} `;
+  const ok = (id) => { if (!only) return true; const c = cat(id); return c && (only.includes(c.id) || (c.parent && only.includes(c.parent))); };
   // 1) правила, которые приложение запомнило после ваших правок
   let best = null;
   for (const r of S.rules) {
-    if (r.type === type && t.includes(r.match) && cat(r.category) && (!best || r.match.length > best.len)) {
+    if (r.type === type && t.includes(r.match) && cat(r.category) && ok(r.category) && (!best || r.match.length > best.len)) {
       best = { id: r.category, len: r.match.length + 100 };
     }
   }
   if (best) return best.id;
   // 2) ключевые слова категорий (самое длинное совпадение побеждает)
   for (const c of S.categories) {
-    if (c.type !== type) continue;
+    if (c.type !== type || !ok(c.id)) continue;
     for (const k of c.kw || []) {
       const kk = k.toLowerCase().replace(/ё/g, 'е');
-      if (kk && t.includes(kk) && (!best || kk.length > best.len)) best = { id: c.id, len: kk.length };
+      if (!kk) continue;
+      const pos = t.indexOf(kk);
+      if (pos < 0) continue;
+      // для позиций чека важнее первое слово («Чипсы со сметаной» — это чипсы), иначе — самое длинное совпадение
+      const better = !best || (byPosition ? pos < best.pos || (pos === best.pos && kk.length > best.len) : kk.length > best.len);
+      if (better) best = { id: c.id, len: kk.length, pos };
     }
   }
-  return best ? best.id : fallbackCat(type);
+  return best ? best.id : (fallback || fallbackCat(type));
 }
 
 // ---------- числа ----------

@@ -28,6 +28,7 @@ export function editCategory(c, { type, parent } = {}, onDone) {
         ${d.type === 'exp' ? `
           <label class="lbl-top">Лимит в месяц (необязательно)</label>
           <input class="input" data-f="limit" inputmode="decimal" value="${d.limit || ''}" placeholder="например 80 000">` : ''}
+        ${d.type === 'exp' ? `<label class="field-row mt"><span class="lbl">Чеки отсюда — одной записью<br><small class="muted">Как в кафе: позиции уйдут в комментарий. Выключено — позиции разойдутся по категориям, как в супермаркете.</small></span><input type="checkbox" class="switch" data-f="receiptSingle" ${d.receiptSingle ? 'checked' : ''}></label>` : ''}
         <label class="lbl-top">Ключевые слова для автоподбора</label>
         <textarea class="input" data-f="kw" rows="3" placeholder="magnum, small, хлеб, молоко">${esc(d.kw)}</textarea>
         <small class="muted">Если в уведомлении банка, чеке или голосе встретится одно из слов — операция сама попадёт сюда.</small>
@@ -40,9 +41,11 @@ export function editCategory(c, { type, parent } = {}, onDone) {
     const f = e.target.dataset.f;
     if (!f) return;
     if (f === 'icon') { if (e.target.value.trim()) { d.icon = e.target.value.trim(); s.body.querySelector('.cat-preview .cat-ic').textContent = d.icon; } return; }
+    if (e.target.type === 'checkbox') return;
     d[f] = e.target.value;
     if (f === 'name') s.body.querySelector('.cat-preview b').textContent = d.name || 'Название';
   });
+  s.body.addEventListener('change', (e) => { if (e.target.dataset.f === 'receiptSingle') d.receiptSingle = e.target.checked; });
   s.body.addEventListener('click', async (e) => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -55,7 +58,7 @@ export function editCategory(c, { type, parent } = {}, onDone) {
       if (v !== undefined) { if (c && v && S.categories.some((x) => x.parent === c.id)) { toast('У категории есть подкатегории'); return; } d.parent = v || null; render(); }
     } else if (t.dataset.act === 'save') {
       if (!d.name.trim()) { toast('Введите название'); return; }
-      const obj = { name: d.name.trim(), icon: d.icon, color: d.color, type: d.type, parent: d.parent, limit: parseFloat(String(d.limit || '').replace(/\s/g, '').replace(',', '.')) || 0, kw: String(d.kw).split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) };
+      const obj = { name: d.name.trim(), icon: d.icon, color: d.color, type: d.type, parent: d.parent, limit: parseFloat(String(d.limit || '').replace(/\s/g, '').replace(',', '.')) || 0, receiptSingle: !!d.receiptSingle, kw: String(d.kw).split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) };
       if (isNew) S.categories.push({ id: uid(), order: S.categories.length, ...obj }); else Object.assign(c, obj);
       save(); s.close(); onDone && onDone();
     } else if (t.dataset.act === 'sub') {

@@ -14,11 +14,23 @@ function usageOrder(type) {
   return catsOf(type).sort((a, b) => (byTop[b.id] || 0) - (byTop[a.id] || 0) || (a.order ?? 0) - (b.order ?? 0));
 }
 
+// Частые операции: одинаковые название+категория+сумма, встречались 2+ раза
+function favorites(type) {
+  const m = new Map();
+  for (const o of S.ops.slice(-400)) {
+    if (o.type !== type || !o.category || o.items) continue;
+    const k = `${(o.note || '').toLowerCase()}|${o.category}|${o.amount}`;
+    const e = m.get(k) || { n: 0, o };
+    e.n++; e.o = o; m.set(k, e);
+  }
+  return [...m.values()].filter((e) => e.n >= 2).sort((a, b) => b.n - a.n).slice(0, 6).map((e) => e.o);
+}
+
 export function openEditor(init = {}, { onSaved } = {}) {
   const editing = init.id ? S.ops.find((o) => o.id === init.id) : null;
   const d = {
     type: 'exp', expr: '', account: S.settings.defaultAccount && acc(S.settings.defaultAccount) ? S.settings.defaultAccount : S.accounts[0]?.id,
-    toAccount: null, toExpr: '', category: null, date: today(), tags: [], note: '', repeat: '', auto: true, items: null,
+    toAccount: null, toExpr: '', category: null, date: today(), tags: [], note: '', memo: '', repeat: '', auto: true, items: null,
     ...(editing ? JSON.parse(JSON.stringify(editing)) : {}),
     ...(editing ? {} : init),
   };
@@ -27,6 +39,7 @@ export function openEditor(init = {}, { onSaved } = {}) {
   if (S.settings.accountFilter !== 'all' && !editing && !init.account && acc(S.settings.accountFilter)) d.account = S.settings.accountFilter;
   if (d.type === 'tr' && !d.toAccount) d.toAccount = S.accounts.find((a) => a.id !== d.account)?.id;
   let showMoreCats = false;
+  let catTouched = !!d.category;
   let keyTarget = 'expr';
 
   const s = sheet({ title: editing ? 'Редактирование' : 'Новая операция', full: true, cls: 'editor' });
@@ -55,6 +68,7 @@ export function openEditor(init = {}, { onSaved } = {}) {
         ${/[+\-×÷−]/.test(d.expr) ? `<div class="amount-res">= ${fmt(calc(d.expr) || 0, cur)}</div>` : ''}
       </div>
 
+      ${!editing && d.type !== 'tr' && !d.expr ? (() => { const fav = favorites(d.type); return fav.length ? `<div class="chips fav-chips">${fav.map((o, i) => `<button class="chip" data-fav="${i}">⚡ ${esc(o.note || cat(o.category)?.name || '')} · ${fmt(o.amount, accCur(o.account))}</button>`).join('')}</div>` : ''; })() : ''}
       <div class="quick-tools">
         <button class="chip" data-act="voice">🎤 Голосом</button>
         <button class="chip" data-act="receipt">📷 Чек</button>
@@ -98,6 +112,7 @@ export function openEditor(init = {}, { onSaved } = {}) {
 
       <div class="sec-title">Комментарий</div>
       <input class="input note-input" placeholder="Например: Magnum, обед с коллегами" value="${esc(d.note)}">
+      <textarea class="input memo-input mt" rows="${d.memo ? Math.min(8, d.memo.split('\n').length + 1) : 2}" placeholder="Подробности: что купили, для кого…">${esc(d.memo || '')}</textarea>
 
       ${d.items && d.items.length ? `
         <div class="sec-title">Позиции чека · ${d.items.length}</div>
@@ -124,11 +139,11 @@ export function openEditor(init = {}, { onSaved } = {}) {
     if (d.type === 'tr' && (!d.toAccount || d.toAccount === d.account)) { toast('Выберите другой счёт для перевода'); return; }
     if (d.type !== 'tr' && !d.category) { toast('Выберите категорию'); vibrate(40); return; }
     const op = {
-      type: d.type, amount, account: d.account, date: d.date, note: d.note.trim(), tags: d.tags,
+      type: d.type, amount, account: d.account, date: d.date, note: d.note.trim(), memo: (d.memo || '').trim(), tags: d.tags,
       category: d.type === 'tr' ? null : d.category,
     };
     if (d.type === 'tr') { op.toAccount = d.toAccount; const ta = acc(d.toAccount); op.toAmount = ta && ta.currency !== accCur(d.account) ? amountOf(d.toExpr) || amount : amount; }
-    if (d.items) op.items = d.items;
+    if (d.items) op.items = editing && editing.category !== op.category ? d.items.map((i) => ({ ...i, category: op.category })) : d.items;
     if (d.photo) op.photo = d.photo;
     if (editing) {
       if (editing.source === 'bank' && editing.category !== op.category && editing.note) learnRule(editing.note, op.category, op.type);
@@ -165,7 +180,12 @@ export function openEditor(init = {}, { onSaved } = {}) {
     }
     if (t.dataset.key) { keyTarget = t.dataset.key; render(); return; }
     if (t.dataset.type) { d.type = t.dataset.type; if (d.category && cat(d.category)?.type !== d.type) d.category = null; if (d.type === 'tr' && !d.toAccount) d.toAccount = S.accounts.find((x) => x.id !== d.account)?.id; render(); return; }
-    if (t.dataset.cat) { d.category = t.dataset.cat; vibrate(8); render(); return; }
+    if (t.dataset.cat) { d.category = t.dataset.cat; catTouched = true; vibrate(8); render(); return; }
+    if (t.dataset.fav) {
+      const o = favorites(d.type)[+t.dataset.fav];
+      Object.assign(d, { expr: String(o.amount).replace('.', ','), category: o.category, note: o.note || '', account: o.account, tags: [...(o.tags || [])] });
+      catTouched = true; vibrate(10); render(); return;
+    }
     if (t.dataset.date) { d.date = t.dataset.date; render(); return; }
     if (t.dataset.tag) { const tg = t.dataset.tag; d.tags = d.tags.includes(tg) ? d.tags.filter((x) => x !== tg) : [...d.tags, tg]; render(); return; }
     const act = t.dataset.act;
@@ -199,13 +219,24 @@ export function openEditor(init = {}, { onSaved } = {}) {
   });
   body.addEventListener('input', (e) => {
     if (e.target.classList.contains('note-input')) d.note = e.target.value;
+    if (e.target.classList.contains('memo-input')) d.memo = e.target.value;
   });
   body.addEventListener('change', (e) => {
     if (e.target.classList.contains('hidden-date') && e.target.value) { d.date = e.target.value; render(); }
     if (e.target.classList.contains('auto-sw')) d.auto = e.target.checked;
   });
-  body.addEventListener('focusin', (e) => { if (e.target.classList.contains('note-input')) body.classList.add('typing'); });
-  body.addEventListener('focusout', (e) => { if (e.target.classList.contains('note-input')) body.classList.remove('typing'); });
+  const isText = (el) => el.classList.contains('note-input') || el.classList.contains('memo-input');
+  body.addEventListener('focusin', (e) => { if (isText(e.target)) body.classList.add('typing'); });
+  body.addEventListener('focusout', async (e) => {
+    if (!isText(e.target)) return;
+    body.classList.remove('typing');
+    // написали «Magnum» или «такси» — категория подберётся сама, если вы её ещё не выбрали
+    if (e.target.classList.contains('note-input') && !catTouched && d.type !== 'tr' && d.note.trim()) {
+      const { categorize } = await import('./parse.js');
+      const c = categorize(d.note, d.type, { fallback: '' });
+      if (c) { d.category = c; render(); toast(`Категория: ${cat(c).name}`); }
+    }
+  });
 
   render();
 }

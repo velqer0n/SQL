@@ -1,14 +1,20 @@
 // «Новые операции»: уведомления банков, SMS, выписки CSV/PDF → проверка → сохранение.
-import { S, save, acc, cat, catsOf, fmt, toBase, uid, addOp, learnRule, dateLabel } from './store.js';
+import { S, save, acc, cat, catsOf, fmt, toBase, uid, addOp, learnRule, dateLabel, parseIso } from './store.js';
 import { parseBankText, parseCSV, csvToOps, isDuplicate, parseStatementLine } from './parse.js';
 import { esc, sheet, pick, toast, pickFile, prompt2, confirmBox } from './ui.js';
 import { aiParse } from './ai.js';
 
 // Добавить распознанные операции в очередь. Возвращает {added, skipped}.
+// Уже записан чек на эту сумму (±1) в этот день (±1)? Тогда уведомление банка — дубль.
+function receiptTwin(o) {
+  if (o.type !== 'exp') return false;
+  return S.ops.some((x) => x.receipt && Math.abs(x.receipt.total - o.amount) <= 1 && Math.abs((parseIso(x.date) - parseIso(o.date)) / 86400000) <= 1);
+}
+
 export function addToInbox(list, source = 'bank') {
   let added = 0, skipped = 0;
   for (const o of list) {
-    if (isDuplicate(o)) { skipped++; continue; }
+    if (isDuplicate(o) || receiptTwin(o)) { skipped++; continue; }
     S.inbox.unshift({ id: uid(), source, ...o, origCategory: o.category });
     added++;
   }
