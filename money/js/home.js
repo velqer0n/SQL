@@ -2,6 +2,8 @@
 import { S, save, acc, cat, topCat, fmt, toBase, accCur, totalBalance, balance, periodRange, opsIn, opParts, upcoming, dateLabel, addOp, addPeriod, today } from './store.js';
 import { esc, pick, toast } from './ui.js';
 import { openEditor } from './add.js';
+import { homeSummary, closeHomeSummary } from './insights.js';
+import { goalSaved, debtLeft } from './goals.js';
 import { opRow, bindOpRows } from './ops.js';
 
 const st = { tab: 'exp', offset: 0, open: null };
@@ -37,6 +39,18 @@ export function categoryTotals(ops) {
     }
   }
   return [...map.values()].sort((a, b) => b.value - a.value);
+}
+
+function goalsCard() {
+  const goals = S.goals.filter((g) => goalSaved(g) < g.target).slice(0, 2);
+  const theyOwe = S.debts.filter((d) => d.dir === 'they').reduce((a, d) => a + Math.max(0, debtLeft(d)), 0);
+  const iOwe = S.debts.filter((d) => d.dir === 'me').reduce((a, d) => a + Math.max(0, debtLeft(d)), 0);
+  if (!goals.length && !theyOwe && !iOwe) return '';
+  return `<button class="card" data-act="goals" style="display:block;width:100%;text-align:left">
+    <div class="card-title">Цели и долги</div>
+    ${goals.map((g) => { const p = Math.min(100, (goalSaved(g) / g.target) * 100); return `<div class="sum-row"><span>${g.icon} ${esc(g.name)}</span><small class="muted">${Math.round(p)}%</small></div><span class="bar"><i style="width:${p}%;background:var(--accent)"></i></span>`; }).join('')}
+    ${theyOwe || iOwe ? `<div class="sum-row mt">${theyOwe ? `<span>Мне должны <b class="pos">${fmt(theyOwe)}</b></span>` : '<span></span>'}${iOwe ? `<span>Я должен <b class="neg">${fmt(iOwe)}</b></span>` : ''}</div>` : ''}
+  </button>`;
 }
 
 export function renderHome(root, nav) {
@@ -78,6 +92,9 @@ export function renderHome(root, nav) {
         <div class="ib-mid"><small>Ждут разбора</small><div class="ib-sum">${fmt(inboxSum, S.settings.currency, { sign: true })}</div></div>
         <div class="ib-cta">Проверить и сохранить ›</div>
       </button>` : ''}
+
+    ${homeSummary()}
+    ${goalsCard()}
 
     ${ups.length ? `
       <div class="card">
@@ -126,7 +143,7 @@ export function renderHome(root, nav) {
             <b class="amt">${fmt(t.value)}</b>
           </button>
           ${open ? `<div class="cat-ops">
-            ${t.subs.size ? `<div class="chips pad-x">${[...t.subs].map(([id, v]) => `<span class="chip">${cat(id)?.icon || ''} ${esc(cat(id)?.name)} · ${fmt(v)}</span>`).join('')}</div>` : ''}
+            ${t.subs.size ? `<div class="sub-rows">${[...t.subs].sort((a, b) => b[1] - a[1]).map(([id, v]) => `<div class="sub-row"><span>${cat(id)?.icon || ''} ${esc(cat(id)?.name)}</span><span class="bar"><i style="width:${(v / t.value) * 100}%;background:${cat(id)?.color || t.cat.color}"></i></span><small class="muted">${Math.round((v / t.value) * 100)}%</small><b>${fmt(v)}</b></div>`).join('')}${t.value - [...t.subs.values()].reduce((a, b) => a + b, 0) > 0.5 ? `<div class="sub-row"><span class="muted">Без подкатегории</span><span></span><span></span><b class="muted">${fmt(t.value - [...t.subs.values()].reduce((a, b) => a + b, 0))}</b></div>` : ''}</div>` : ''}
             ${t.ops.sort((x, y) => y.date.localeCompare(x.date)).slice(0, 30).map((o) => opRow(o, true)).join('')}
           </div>` : ''}
         </div>`;
@@ -165,6 +182,8 @@ export function renderHome(root, nav) {
       const r = S.recurring.find((x) => x.id === t.dataset.pay);
       if (r) { addOp({ ...r.op, date: r.next, source: 'recurring', recurringId: r.id }); r.next = addPeriod(r.next, r.every); save(); toast('Платёж записан'); renderHome(root, nav); }
     } else if (t.dataset.act === 'inbox') nav('inbox');
+    else if (t.dataset.act === 'goals') nav('goals');
+    else if (t.dataset.act === 'sumclose') { closeHomeSummary(); renderHome(root, nav); }
     else if (t.dataset.act === 'add') openEditor({ type: st.tab }, { onSaved: () => renderHome(root, nav) });
     else if (t.dataset.act === 'accsel') {
       const v = await pick('Показывать', [{ value: 'all', label: 'Все счета', icon: '🏦', sub: fmt(totalBalance()) }, ...S.accounts.map((x) => ({ value: x.id, label: x.name, icon: x.icon, color: x.color, sub: fmt(balance(x.id), x.currency) }))], accF);

@@ -8,14 +8,15 @@ import { renderCats } from './cats.js';
 import { renderInbox, ingestText } from './inbox.js';
 import { renderMore, renderSettings, renderRecurring, renderRules } from './more.js';
 import { openEditor } from './add.js';
+import { renderGoals } from './goals.js';
 import { toast, vibrate } from './ui.js';
 
 const ROUTES = {
   home: renderHome, ops: renderOps, accounts: renderAccounts, more: renderMore,
   stats: renderStats, cats: renderCats, inbox: renderInbox,
-  settings: renderSettings, recurring: renderRecurring, rules: renderRules,
+  settings: renderSettings, recurring: renderRecurring, rules: renderRules, goals: renderGoals,
 };
-const TAB_OF = { stats: 'more', cats: 'more', inbox: 'more', settings: 'more', recurring: 'more', rules: 'more' };
+const TAB_OF = { goals: 'more', stats: 'more', cats: 'more', inbox: 'more', settings: 'more', recurring: 'more', rules: 'more' };
 const BACK_TO_MORE = new Set(['stats', 'cats', 'inbox']);
 
 let current = 'home';
@@ -69,13 +70,48 @@ fab.addEventListener('click', () => { if (!longPressed) openEditor({}, { onSaved
 fab.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // Мост для будущей Android-обёртки: она будет вызывать window.Moneta.addNotification(text, packageName)
+// Android-приложение вызывает window.Moneta.addNotification(text, packageName, postTime).
+async function notifyOps(list) {
+  let saved = [], inbox = 0;
+  for (const n of list) {
+    const r = await ingestText(n.text, 'bank', { auto: true, when: n.time || 0 });
+    if (r.saved) saved = saved.concat(r.saved); else inbox += r.added;
+  }
+  if (saved.length === 1) {
+    const o = saved[0];
+    toast(`Записано: ${o.note || 'операция'} · ${o.amount}`, { label: 'Изменить', fn: () => openEditor(o, { onSaved: rerender }) });
+  } else if (saved.length) toast(`Из банка записано операций: ${saved.length}`, { label: 'Смотреть', fn: () => nav('ops') });
+  else if (inbox) toast(`Новых операций из банка: ${inbox}`);
+  if (saved.length || inbox) { rerender(); updateWidget(); }
+}
 window.Moneta = {
-  async addNotification(text, pkg = '') {
-    const r = await ingestText(`${text}`, 'bank');
-    if (r.added) { toast('Новая операция из банка'); rerender(); }
-    return r;
-  },
+  addNotification(text, pkg = '', time = 0) { return notifyOps([{ text: `${text}`, pkg, time }]); },
+  onVoice: null,
 };
+
+const A = window.MonetaAndroid;
+export const isAndroidApp = !!A;
+function pullPending() {
+  if (!A) return;
+  try {
+    const list = JSON.parse(A.takePending() || '[]');
+    if (list.length) notifyOps(list);
+  } catch (e) { console.warn(e); }
+}
+export function updateWidget() {
+  if (!A || !A.updateWidget) return;
+  try {
+    const now = new Date();
+    const from = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const dayIso = `${from.slice(0, 8)}${String(now.getDate()).padStart(2, '0')}`;
+    let month = 0, day = 0;
+    for (const o of S.ops) if (o.type === 'exp' && o.date >= from) { month += o.amount; if (o.date === dayIso) day += o.amount; }
+    const f = (n) => `${Math.round(n).toLocaleString('ru-RU')} ${S.settings.currency === 'KZT' ? '₸' : S.settings.currency}`;
+    A.updateWidget(f(day), f(month));
+  } catch (e) { console.warn(e); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullPending(); else updateWidget(); });
+onChange(() => { clearTimeout(updateWidget._t); updateWidget._t = setTimeout(updateWidget, 1500); });
 
 async function handleLaunchParams() {
   const p = new URLSearchParams(location.search);
@@ -107,7 +143,10 @@ if (!S.settings.onboarded) {
   setTimeout(() => toast('Добро пожаловать! Нажмите «＋», удерживайте его для голоса.'), 600);
 }
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+pullPending();
+updateWidget();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && !A) {
   navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW', e));
 }
 

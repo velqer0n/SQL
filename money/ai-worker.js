@@ -94,8 +94,12 @@ async function askClaude(env, content, schema) {
 
 export default {
   async fetch(request, env) {
+    // ALLOWED_ORIGIN может быть списком через запятую; Android-приложение всегда разрешено.
+    const allowed = (env.ALLOWED_ORIGIN || '*').split(',').map((s) => s.trim()).concat('https://appassets.androidplatform.net');
+    const origin = request.headers.get('Origin') || '';
     const cors = {
-      'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
+      'Access-Control-Allow-Origin': allowed.includes('*') ? '*' : allowed.includes(origin) ? origin : allowed[0],
+      Vary: 'Origin',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
     };

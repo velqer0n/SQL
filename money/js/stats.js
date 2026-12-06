@@ -1,4 +1,5 @@
 // Аналитика: доходы/расходы по месяцам, итоги, сравнение с прошлым месяцем, топ трат.
+import { monthSummary, summaryHtml } from './insights.js';
 import { S, fmt, toBase, accCur, periodRange, opsIn, monthName, dateLabel, cat, pad } from './store.js';
 import { categoryTotals, donut } from './home.js';
 import { esc } from './ui.js';
@@ -61,6 +62,7 @@ export function renderStats(root) {
 
   root.innerHTML = `
     <header class="page-head"><h1>Аналитика</h1></header>
+    ${summaryHtml(monthSummary(-1))}
 
     <div class="tiles">
       <div class="tile"><small>Расходы за ${esc(cur.label.split(' ')[0])}</small><b>${fmt(curExp)}</b>${diff != null ? `<small class="${diff > 0 ? 'neg' : 'pos'}">${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)}% к прошлому месяцу</small>` : '<small class="muted">нет данных за прошлый месяц</small>'}</div>

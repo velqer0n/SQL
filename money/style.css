@@ -341,3 +341,28 @@ textarea.input { resize: vertical; }
 .twin { background: #20384a; border: 1px solid #2f5674; color: #cfe6ff; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; margin: 8px 0; }
 .fav-chips { justify-content: center; margin-top: 10px; }
 .memo-input { font-size: 14px; }
+
+.sub-rows { padding: 2px 12px 8px 64px; }
+.sub-row { display: grid; grid-template-columns: 1.3fr 1fr 34px auto; gap: 8px; align-items: center; font-size: 13.5px; padding: 4px 0; }
+.sub-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-groups { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.cat-group { background: var(--surface); border-radius: 16px; padding: 4px 0 10px; }
+.cat-group-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; }
+.cat-group-head .grow { display: flex; flex-direction: column; }
+.sub-chips { padding: 0 12px 0 64px; }
+
+/* цели и долги */
+.goal-card { display: block; width: 100%; text-align: left; padding: 14px; border-radius: 16px; background: var(--surface); margin-bottom: 10px; }
+.goal-main { width: 100%; text-align: left; display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.goal-main .grow { display: flex; flex-direction: column; }
+.big-ic { width: 44px; height: 44px; font-size: 22px; border-radius: 14px; display: grid; place-items: center; background: var(--surface2); }
+.bar.thick { height: 8px; border-radius: 4px; }
+.bar.thick i { border-radius: 4px; }
+.list-item.closed { opacity: .5; }
+.tab-seg { margin-bottom: 14px; }
+.sum-card { padding: 14px; border-radius: 16px; background: linear-gradient(135deg, #1d3a2b, #16241c); margin-bottom: 12px; }
+.sum-card h3 { margin: 0 0 8px; font-size: 15px; }
+.sum-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
+.sum-row .up { color: var(--red); } .sum-row .down { color: var(--green); }
+.suggest { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface); margin-bottom: 8px; border: 1px dashed var(--surface3); }
+.suggest .grow { display: flex; flex-direction: column; }

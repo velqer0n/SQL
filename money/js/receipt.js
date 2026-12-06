@@ -3,6 +3,7 @@
 //  • Супермаркет → позиции расходятся по категориям: морковь → Продукты, чипсы → Сладкое, шампунь → Бытовая химия.
 // Режим для каждого магазина запоминается, для категорий настраивается в редакторе категории.
 import { S, save, cat, catsOf, fmt, addOp, acc, accCur, dateLabel, learnRule, uid, parseIso } from './store.js';
+import { catPickItems, catFullName } from './store.js';
 import { GOODS } from './defaults.js';
 import { categorize } from './parse.js';
 import { sheet, esc, pick, toast, compressImage, pickFile, prompt2, confirmBox } from './ui.js';
@@ -31,11 +32,11 @@ export function smartPlan(r) {
   }
   const pos = r.items.filter((i) => i.amount > 0);
   const sum = pos.reduce((a, b) => a + b.amount, 0) || 1;
-  const cafeShare = pos.filter((i) => ['cafe', 'delivery'].includes(categorize(i.name, 'exp', { fallback: '' }))).reduce((a, b) => a + b.amount, 0) / sum;
+  const cafeShare = pos.filter((i) => { const c = categorize(i.name, 'exp', { fallback: '' }); return c === 'cafe' || cat(c)?.parent === 'cafe'; }).reduce((a, b) => a + b.amount, 0) / sum;
 
   let mode = 'split', category = null, why = '';
   if (rule) { mode = rule.mode; category = rule.category; why = `так вы сохраняли чеки «${rule.match}»`; }
-  else if (storeCat && cat(storeCat)?.receiptSingle) { mode = 'single'; category = storeCat; why = `«${cat(storeCat).name}» записывается одной строкой`; }
+  else if (storeCat && (cat(storeCat)?.receiptSingle || cat(cat(storeCat)?.parent)?.receiptSingle)) { mode = 'single'; category = storeCat; why = `«${cat(storeCat).name}» записывается одной строкой`; }
   else if (cafeShare >= 0.6) { mode = 'single'; category = 'cafe'; why = 'похоже на чек из кафе'; }
   else { why = 'позиции разложены по категориям'; }
   if (!category || !cat(category)) {
@@ -74,9 +75,13 @@ export async function startReceiptFlow(onSaved) {
     const b = loading.body.querySelector('.scan-prog'); if (b && p != null) b.style.width = `${Math.round(p * 100)}%`;
   };
 
-  let r;
+  let r, qrRes = null;
   try {
-    if (useAI) { status(null, 0.4); r = await aiReceipt(img.base64, img.mediaType); }
+    status('Ищу QR-код чека…', 0.02);
+    try { const { receiptFromQR } = await import('./qr.js'); qrRes = await receiptFromQR(img.dataUrl); } catch (e) { console.warn(e); }
+    if (cancelled) return;
+    if (qrRes?.receipt) { r = qrRes.receipt; r.fromQR = true; }
+    else if (useAI) { status(null, 0.4); r = await aiReceipt(img.base64, img.mediaType); }
     else {
       const { ocrImage, parseReceiptText } = await import('./ocr.js');
       const text = await ocrImage(img.dataUrl, (m) => {
@@ -95,6 +100,9 @@ export async function startReceiptFlow(onSaved) {
   }
   if (cancelled || !document.body.contains(loading.wrap)) return;
   loading.close();
+  // QR надёжнее OCR для итоговой суммы и даты
+  if (qrRes?.qr?.total) r.total = qrRes.qr.total;
+  if (qrRes?.qr?.date) r.date = qrRes.qr.date;
   if (!r.items.length) {
     toast('Позиции не найдены — попробуйте фото ровнее и ближе, или введите вручную');
     setTimeout(() => openEditor({ photo: thumb, amount: r.total || undefined, source: 'receipt' }, { onSaved }), 260);
@@ -145,7 +153,7 @@ export function reviewReceipt(r, thumb, onSaved) {
         ${r.items.map((i, idx) => `
           <button class="rc-item" data-item="${idx}">
             <div class="rc-line"><span>${esc(i.name)}</span><b>${fmt(i.amount, cur)}</b></div>
-            <div class="rc-line muted"><small>${esc(i.qty || '')}</small><small>${i.amount < 0 ? 'распределится по позициям' : mode === 'split' ? `<span class="dot" style="background:${cat(i.category)?.color || '#999'}"></span> ${esc(cat(i.category)?.name || '—')}` : ''}</small></div>
+            <div class="rc-line muted"><small>${esc(i.qty || '')}</small><small>${i.amount < 0 ? 'распределится по позициям' : mode === 'split' ? `<span class="dot" style="background:${cat(i.category)?.color || '#999'}"></span> ${esc(catFullName(i.category) || '—')}` : ''}</small></div>
           </button>`).join('')}
         <div class="rc-sep"></div>
         <div class="rc-line muted"><span>позиции</span><span>${fmt(sum, cur)}</span></div>
@@ -167,8 +175,7 @@ export function reviewReceipt(r, thumb, onSaved) {
   }
 
   async function chooseCat(current) {
-    const list = [...catsOf('exp'), ...S.categories.filter((c) => c.type === 'exp' && c.parent)];
-    return pick('Категория', list.map((x) => ({ value: x.id, label: x.name, icon: x.icon, color: x.color, sub: x.parent ? cat(x.parent)?.name : '' })), current);
+    return pick('Категория', catPickItems('exp'), current);
   }
 
   async function editItem(idx) {

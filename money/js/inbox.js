@@ -1,5 +1,6 @@
 // «Новые операции»: уведомления банков, SMS, выписки CSV/PDF → проверка → сохранение.
 import { S, save, acc, cat, catsOf, fmt, toBase, uid, addOp, learnRule, dateLabel, parseIso } from './store.js';
+import { catPickItems, catFullName } from './store.js';
 import { parseBankText, parseCSV, csvToOps, isDuplicate, parseStatementLine } from './parse.js';
 import { esc, sheet, pick, toast, pickFile, prompt2, confirmBox } from './ui.js';
 import { aiParse } from './ai.js';
@@ -23,12 +24,24 @@ export function addToInbox(list, source = 'bank') {
 }
 
 // Точка входа для текста из «Поделиться» и будущего Android-приложения.
-export async function ingestText(text, source = 'bank') {
+// auto: записать сразу в операции (уведомления банков), иначе — в «Новые операции» на проверку.
+export async function ingestText(text, source = 'bank', { auto = false, when = 0 } = {}) {
   let ops = parseBankText(text);
   if (!ops.length && S.settings.aiUrl) {
     try { ops = await aiParse(text); } catch (e) { console.warn(e); }
   }
-  return addToInbox(ops, source);
+  if (when) { const d = new Date(when); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; ops.forEach((o) => { if (!/\d{2}\.\d{2}/.test(text)) o.date = iso; }); }
+  if (!auto || !S.settings.bankAutoSave) return addToInbox(ops, source);
+  let added = 0, skipped = 0;
+  const saved = [];
+  for (const o of ops) {
+    if (isDuplicate(o) || receiptTwin(o)) { skipped++; continue; }
+    if (!o.account || !acc(o.account)) o.account = acc(S.settings.defaultAccount) ? S.settings.defaultAccount : S.accounts[0]?.id;
+    saved.push(addOp({ type: o.type, amount: o.amount, account: o.account, category: o.category, date: o.date, note: o.merchant, source: 'bank', raw: o.raw, auto: true }));
+    added++;
+  }
+  save();
+  return { added, skipped, saved };
 }
 
 async function extractPdfLines(file) {
@@ -120,8 +133,7 @@ function editItem(o, rerender) {
     if (f === 'amount') { const v = await prompt2('Сумма', String(o.amount)); if (v) o.amount = parseFloat(v.replace(/\s/g, '').replace(',', '.')) || o.amount; }
     else if (f === 'merchant') { const v = await prompt2('Название', o.merchant); if (v) o.merchant = v; }
     else if (f === 'category') {
-      const list = [...catsOf(o.type), ...S.categories.filter((c) => c.type === o.type && c.parent)];
-      const v = await pick('Категория', list.map((c) => ({ value: c.id, label: c.name, icon: c.icon, color: c.color })), o.category);
+      const v = await pick('Категория', catPickItems(o.type), o.category);
       if (v) o.category = v;
     } else if (f === 'account') { const v = await pick('Счёт', S.accounts.map((x) => ({ value: x.id, label: x.name, icon: x.icon, color: x.color })), o.account); if (v) o.account = v; }
     else if (f === 'date') { const v = await prompt2('Дата', o.date, { type: 'date' }); if (v) o.date = v; }

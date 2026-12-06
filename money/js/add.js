@@ -72,7 +72,7 @@ export function openEditor(init = {}, { onSaved } = {}) {
       <div class="quick-tools">
         <button class="chip" data-act="voice">🎤 Голосом</button>
         <button class="chip" data-act="receipt">📷 Чек</button>
-        ${editing ? '<button class="chip" data-act="copy">⧉ Копия</button><button class="chip danger" data-act="del">🗑 Удалить</button>' : ''}
+        ${editing ? `${editing.type === 'exp' ? '<button class="chip" data-act="split">👥 Разделить</button>' : ''}<button class="chip" data-act="copy">⧉ Копия</button><button class="chip danger" data-act="del">🗑 Удалить</button>` : ''}
       </div>
 
       <div class="field-row" data-act="account">
@@ -209,6 +209,9 @@ export function openEditor(init = {}, { onSaved } = {}) {
     } else if (act === 'copy') {
       s.close();
       setTimeout(() => openEditor({ ...editing, id: undefined, date: today() }, { onSaved }), 260);
+    } else if (act === 'split') {
+      const { splitBill } = await import('./goals.js');
+      s.close(); setTimeout(() => splitBill(editing, onSaved), 260);
     } else if (act === 'voice') {
       const { startVoiceFlow } = await import('./voice.js');
       s.close(); setTimeout(() => startVoiceFlow(onSaved), 260);

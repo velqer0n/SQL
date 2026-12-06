@@ -1,11 +1,14 @@
 // Голосовой ввод: «кофе 1500, такси 2000» → две записи.
 import { S, save, cat, catsOf, fmt, addOp, accCur, acc, today } from './store.js';
+import { catPickItems, catFullName } from './store.js';
 import { parseSpeech } from './parse.js';
 import { sheet, esc, pick, toast, vibrate } from './ui.js';
 import { aiParse } from './ai.js';
 
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-export const voiceSupported = !!SR;
+// В Android-приложении — системное распознавание Google (WebView его не умеет).
+const NATIVE = window.MonetaAndroid && window.MonetaAndroid.startVoice ? window.MonetaAndroid : null;
+const SR = NATIVE ? null : window.SpeechRecognition || window.webkitSpeechRecognition;
+export const voiceSupported = !!SR || !!NATIVE;
 
 export function startVoiceFlow(onSaved, { autoStart = false } = {}) {
   let rec = null, listening = false, finalText = '', interim = '';
@@ -18,8 +21,8 @@ export function startVoiceFlow(onSaved, { autoStart = false } = {}) {
   function render() {
     body.innerHTML = `
       <div class="voice-box">
-        <p class="muted center">${SR ? 'Удерживайте кнопку и говорите, отпустите — готово.<br>Например: «кофе 1500, такси 2000, продукты в Магнуме 8 тысяч»' : 'Браузер не поддерживает распознавание речи. Используйте Chrome на Android — или напишите текстом ниже.'}</p>
-        ${SR ? `<button class="mic ${listening ? 'on' : ''}" aria-label="Говорить">🎤</button>` : ''}
+        <p class="muted center">${NATIVE ? 'Нажмите на микрофон и говорите.<br>Например: «кофе 1500, такси 2000, продукты в Магнуме 8 тысяч»' : SR ? 'Удерживайте кнопку и говорите, отпустите — готово.<br>Например: «кофе 1500, такси 2000, продукты в Магнуме 8 тысяч»' : 'Браузер не поддерживает распознавание речи. Используйте Chrome на Android — или напишите текстом ниже.'}</p>
+        ${SR || NATIVE ? `<button class="mic ${listening ? 'on' : ''}" aria-label="Говорить">🎤</button>` : ''}
         <div class="transcript ${listening ? 'live' : ''}">${esc(finalText)} <span class="muted">${esc(interim)}</span></div>
         <textarea class="input" rows="2" placeholder="…или напишите: обед 2500, бензин 10000">${esc(finalText)}</textarea>
         <div class="row gap"><button class="btn ghost grow" data-act="parse">Распознать</button>${S.settings.aiUrl ? '<button class="btn ghost grow" data-act="ai">✨ Умный разбор</button>' : ''}</div>
@@ -38,7 +41,8 @@ export function startVoiceFlow(onSaved, { autoStart = false } = {}) {
         }).join('')}</div>
         <button class="btn primary wide mt" data-act="save">Сохранить все · ${items.length}</button>` : ''}`;
     const mic = body.querySelector('.mic');
-    if (mic) {
+    if (mic && NATIVE) mic.onclick = () => { vibrate(25); NATIVE.startVoice(); };
+    else if (mic) {
       mic.onpointerdown = (e) => { e.preventDefault(); start(); };
       mic.onpointerup = mic.onpointerleave = mic.onpointercancel = () => { if (listening) stop(); };
       mic.oncontextmenu = (e) => e.preventDefault();
@@ -82,8 +86,7 @@ export function startVoiceFlow(onSaved, { autoStart = false } = {}) {
     if (t.dataset.del) { items.splice(+t.dataset.del, 1); render(); return; }
     if (t.dataset.cat) {
       const it = items[+t.dataset.cat];
-      const list = [...catsOf(it.type), ...S.categories.filter((c) => c.type === it.type && c.parent)];
-      const v = await pick('Категория', list.map((c) => ({ value: c.id, label: c.name, icon: c.icon, color: c.color })), it.category);
+      const v = await pick('Категория', catPickItems(it.type), it.category);
       if (v) { it.category = v; render(); }
       return;
     }
@@ -117,6 +120,16 @@ export function startVoiceFlow(onSaved, { autoStart = false } = {}) {
     }
   });
 
+  if (NATIVE) {
+    window.Moneta.onVoice = (text) => {
+      if (!document.body.contains(body)) return;
+      finalText = String(text || '').trim();
+      items = parseSpeech(finalText);
+      if (finalText && !items.length) toast('Не нашёл сумм — скажите, например, «кофе 1500»');
+      render();
+    };
+  }
   render();
   if (autoStart && SR) setTimeout(start, 300);
+  if (autoStart && NATIVE) setTimeout(() => NATIVE.startVoice(), 300);
 }

@@ -5,12 +5,14 @@ import { esc, pick, prompt2, confirmBox, toast, pickFile, sheet } from './ui.js'
 import { aiPing } from './ai.js';
 import { parseCSV, csvToOps } from './parse.js';
 import { addToInbox } from './inbox.js';
+import { monthlyCost, detectSubscriptions, makeRecurring, ignoreSuggestion, suggestionsHtml } from './insights.js';
 
 export function renderMore(root, nav) {
   const items = [
     ['stats', '📊', 'Аналитика', 'Месяцы, сравнение, топ трат'],
     ['inbox', '📲', 'Новые операции', S.inbox.length ? `Ждут разбора: ${S.inbox.length}` : 'Уведомления и выписки банков'],
-    ['cats', '🗂️', 'Категории', `${S.categories.length} категорий, лимиты, ключевые слова`],
+    ['goals', '🎯', 'Цели и долги', S.goals.length || S.debts.length ? `Целей: ${S.goals.length} · долгов: ${S.debts.filter((d) => d.amount > (d.paid || []).reduce((a, p) => a + p.amount, 0)).length}` : 'Накопления, кто кому должен'],
+    ['cats', '🗂️', 'Категории', `${S.categories.filter((c) => !c.parent).length} основных и ${S.categories.filter((c) => c.parent).length} подкатегорий`],
     ['recurring', '🔁', 'Регулярные платежи', S.recurring.length ? `${S.recurring.length} шт.` : 'Аренда, интернет, кредит'],
     ['rules', '🧠', 'Запомненные магазины', S.rules.length + S.storeRules.length ? `${S.rules.length + S.storeRules.length} правил` : 'Магазин → категория, как записывать чеки'],
     ['settings', '⚙️', 'Настройки', 'Валюта, ИИ, экспорт'],
@@ -29,9 +31,13 @@ const EVERY = { week: 'каждую неделю', month: 'каждый меся
 export function renderRecurring(root, nav) {
   const rerender = () => renderRecurring(root, nav);
   const list = [...S.recurring].sort((a, b) => a.next.localeCompare(b.next));
+  const sugs = detectSubscriptions();
+  const monthly = S.recurring.filter((r) => r.op.type === 'exp').reduce((a, r) => a + monthlyCost(r), 0);
   root.innerHTML = `
     <header class="page-head"><button class="icon-btn" data-back>‹</button><h1>Регулярные платежи</h1></header>
-    <p class="muted pad-x small">Создаются из окна новой операции: «Повтор → каждый месяц». Автоматические записываются сами в свой день, остальные появятся на «Обзоре» за 3 дня.</p>
+    ${monthly ? `<div class="tiles"><div class="tile"><small>В месяц</small><b>${fmt(monthly)}</b></div><div class="tile"><small>В год</small><b>${fmt(monthly * 12)}</b></div></div>` : ''}
+    ${sugs.length ? `<div class="sec-title pad-x">Похоже на подписки</div>${suggestionsHtml(sugs)}` : ''}
+    <p class="muted pad-x small">Создаются из окна новой операции: «Повтор → каждый месяц», или из подсказок выше. Автоматические записываются сами в свой день, остальные появятся на «Обзоре» за 3 дня.</p>
     <div class="list">${list.length ? list.map((r) => {
       const c = cat(r.op.category);
       return `<div class="list-item">
@@ -46,6 +52,8 @@ export function renderRecurring(root, nav) {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.hasAttribute('data-back')) nav('more');
+    else if (t.dataset.mkrec) { const sg = sugs.find((x) => x.key === t.dataset.mkrec); if (sg) { makeRecurring(sg); toast('Добавлено в регулярные'); rerender(); } }
+    else if (t.dataset.ign) { ignoreSuggestion(t.dataset.ign); rerender(); }
     else if (t.dataset.toggle) { const r = S.recurring.find((x) => x.id === t.dataset.toggle); r.auto = !r.auto; save(); rerender(); }
     else if (t.dataset.del && await confirmBox('Перестать повторять этот платёж? Прошлые записи останутся.')) { S.recurring = S.recurring.filter((x) => x.id !== t.dataset.del); save(); rerender(); }
   };
@@ -81,6 +89,8 @@ export function renderRules(root, nav) {
 }
 
 function download(name, text, type) {
+  const A = window.MonetaAndroid;
+  if (A && A.saveFile) { A.saveFile(name, text, type); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name; a.click();
@@ -111,6 +121,13 @@ export function renderSettings(root, nav) {
       <button class="list-item" data-act="defacc"><span class="grow"><b>Счёт по умолчанию</b><small class="muted">${esc(acc(s.defaultAccount)?.name || '—')}</small></span><span class="chev">›</span></button>
     </div>
 
+    <div class="sec-title pad-x">Уведомления банков</div>
+    <div class="list">
+      ${window.MonetaAndroid ? `<button class="list-item" data-act="notifperm"><span class="grow"><b>Доступ к уведомлениям</b><small class="${window.MonetaAndroid.isListenerEnabled() ? 'pos' : 'neg'}">${window.MonetaAndroid.isListenerEnabled() ? '✓ Включён — траты из Kaspi, Halyk и др. записываются сами' : 'Выключен — нажмите, чтобы включить'}</small></span><span class="chev">›</span></button>
+      <button class="list-item" data-act="bankapps"><span class="grow"><b>Какие приложения читать</b><small class="muted">${(s.watchedApps || []).length ? `Выбрано: ${s.watchedApps.length}` : 'Автоматически: все банки'}</small></span><span class="chev">›</span></button>` : '<div class="card small muted">Автозапись из уведомлений работает в Android-приложении (APK). В браузере: «Поделиться» текстом уведомления → Монета.</div>'}
+      <label class="list-item"><span class="grow"><b>Записывать сразу</b><small class="muted">${s.bankAutoSave ? 'Операция сразу появляется в истории, можно поправить' : 'Сначала в «Новые операции» на проверку'}</small></span><input type="checkbox" class="switch" data-set="bankAutoSave" ${s.bankAutoSave ? 'checked' : ''}></label>
+    </div>
+
     <div class="sec-title pad-x">Чеки</div>
     <div class="list">
       <button class="list-item" data-act="engine"><span class="grow"><b>Распознавание чеков</b><small class="muted">${s.aiUrl && s.receiptEngine !== 'free' ? 'ИИ — точнее, ~1 цент за чек' : 'Бесплатно на телефоне'}</small></span><span class="chev">›</span></button>
@@ -132,6 +149,7 @@ export function renderSettings(root, nav) {
     </div>
     <p class="muted center small mt">Операций: ${S.ops.length} · Счетов: ${S.accounts.length} · Категорий: ${S.categories.length}</p>`;
 
+  root.onchange = (e) => { const k = e.target.dataset.set; if (k) { s[k] = e.target.checked; save(); rerender(); } };
   root.onclick = async (e) => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -166,6 +184,19 @@ export function renderSettings(root, nav) {
               s.rates.KZT = 1; save(); close(); rerender();
             }
           };
+        },
+      });
+    } else if (act === 'notifperm') {
+      window.MonetaAndroid.openNotificationSettings();
+    } else if (act === 'bankapps') {
+      const apps = JSON.parse(window.MonetaAndroid.getInstalledApps() || '[]');
+      const sel = new Set(s.watchedApps || []);
+      sheet({
+        title: 'Приложения банков', full: true,
+        html: `<p class="small muted pad-x">Ничего не выбрано — читаем все приложения, похожие на банки и кошельки. Отметьте нужные, чтобы читать только их.</p><div class="list">${apps.map((p) => `<label class="list-item"><span class="grow"><b>${esc(p.label)}</b><small class="muted">${esc(p.pkg)}${p.bank ? ' · банк' : ''}</small></span><input type="checkbox" class="switch" data-pkg="${esc(p.pkg)}" ${sel.has(p.pkg) ? 'checked' : ''}></label>`).join('')}</div><button class="btn primary wide mt" data-act="ok">Готово</button>`,
+        onMount(body, close) {
+          body.addEventListener('change', (e) => { const p = e.target.dataset.pkg; if (p) { if (e.target.checked) sel.add(p); else sel.delete(p); } });
+          body.querySelector('[data-act=ok]').onclick = () => { s.watchedApps = [...sel]; window.MonetaAndroid.setWatchedApps(JSON.stringify(s.watchedApps)); save(); close(); rerender(); };
         },
       });
     } else if (act === 'engine') {

@@ -86,18 +86,23 @@ export function renderCats(root) {
   root.innerHTML = `
     <header class="page-head"><h1>Категории</h1><button class="icon-btn" data-act="add">＋</button></header>
     <div class="seg tab-seg">${[['exp', 'Расходы'], ['inc', 'Доходы']].map(([v, l]) => `<button class="${st.type === v ? 'on' : ''}" data-type="${v}">${l}</button>`).join('')}</div>
-    <div class="cat-grid big">
+    <div class="cat-groups">
       ${tops.map((c) => {
         const subs = catsOf(st.type, c.id);
-        return `<button class="cat-cell" data-cat="${c.id}">
-          <span class="cat-ic" style="background:${c.color}">${c.icon}</span>
-          <span class="cat-nm">${esc(c.name)}</span>
-          <small class="muted">${subs.length ? `${subs.length} подкат.` : ''}${c.limit ? ` · ${fmt(c.limit)}` : ''}</small>
-        </button>`;
+        return `<div class="cat-group">
+          <button class="cat-group-head" data-cat="${c.id}">
+            <span class="ic" style="background:${c.color}">${c.icon}</span>
+            <span class="grow"><b>${esc(c.name)}</b><small class="muted">${subs.length ? `${subs.length} подкатегор${subs.length === 1 ? 'ия' : subs.length < 5 ? 'ии' : 'ий'}` : 'без подкатегорий'}${c.limit ? ` · лимит ${fmt(c.limit)}` : ''}${c.type === 'exp' && c.receiptSingle ? ' · чек одной записью' : ''}</small></span>
+            <span class="chev">›</span>
+          </button>
+          <div class="chips sub-chips">
+            ${subs.map((x) => `<button class="chip" data-cat="${x.id}">${x.icon} ${esc(x.name)}</button>`).join('')}
+            <button class="chip ghost" data-addsub="${c.id}">＋</button>
+          </div>
+        </div>`;
       }).join('')}
-      <button class="cat-cell" data-act="add"><span class="cat-ic more">＋</span><span class="cat-nm">Создать</span></button>
+      <button class="btn ghost wide" data-act="add">＋ Новая основная категория</button>
     </div>
-    ${tops.some((c) => catsOf(st.type, c.id).length) ? `<div class="sec-title pad-x">Подкатегории</div><div class="chips pad-x">${S.categories.filter((c) => c.type === st.type && c.parent).map((c) => `<button class="chip" data-cat="${c.id}">${c.icon} ${esc(c.name)} <small class="muted">· ${esc(cat(c.parent)?.name || '')}</small></button>`).join('')}</div>` : ''}
     <p class="muted pad-x small">Всего категорий: ${S.categories.filter((c) => c.type === st.type).length}. Операции без точной категории попадают в «Прочее».</p>`;
   root.onclick = (e) => {
     const t = e.target.closest('button');
@@ -105,5 +110,6 @@ export function renderCats(root) {
     if (t.dataset.type) { st.type = t.dataset.type; rerender(); }
     else if (t.dataset.cat) editCategory(cat(t.dataset.cat), {}, rerender);
     else if (t.dataset.act === 'add') editCategory(null, { type: st.type }, rerender);
+    else if (t.dataset.addsub) editCategory(null, { type: st.type, parent: t.dataset.addsub }, rerender);
   };
 }

@@ -23,8 +23,11 @@ export function categorize(text, type = 'exp', { only, fallback, byPosition = fa
       const pos = t.indexOf(kk);
       if (pos < 0) continue;
       // для позиций чека важнее первое слово («Чипсы со сметаной» — это чипсы), иначе — самое длинное совпадение
-      const better = !best || (byPosition ? pos < best.pos || (pos === best.pos && kk.length > best.len) : kk.length > best.len);
-      if (better) best = { id: c.id, len: kk.length, pos };
+      const child = c.parent ? 1 : 0; // при равенстве точнее подкатегория
+      const better = !best || (byPosition
+        ? pos < best.pos || (pos === best.pos && (kk.length > best.len || (kk.length === best.len && child > best.child)))
+        : kk.length > best.len || (kk.length === best.len && child > best.child));
+      if (better) best = { id: c.id, len: kk.length, pos, child };
     }
   }
   return best ? best.id : (fallback || fallbackCat(type));
