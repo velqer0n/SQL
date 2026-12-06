@@ -1,0 +1,26 @@
+{
+  "name": "Монета — учёт расходов",
+  "short_name": "Монета",
+  "description": "Расходы и доходы: голосом, по фото чека и из уведомлений банка",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121815",
+  "theme_color": "#121815",
+  "lang": "ru",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
+  "shortcuts": [
+    { "name": "Новая операция", "short_name": "Добавить", "url": "./index.html?action=add", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Сказать голосом", "short_name": "Голос", "url": "./index.html?action=voice", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Сфотографировать чек", "short_name": "Чек", "url": "./index.html?action=receipt", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}
