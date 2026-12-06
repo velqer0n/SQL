@@ -110,6 +110,7 @@ export function updateWidget() {
     A.updateWidget(f(day), f(month));
   } catch (e) { console.warn(e); }
 }
+window.Moneta.pull = pullPending;
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pullPending(); else updateWidget(); });
 onChange(() => { clearTimeout(updateWidget._t); updateWidget._t = setTimeout(updateWidget, 1500); });
 
